@@ -304,6 +304,11 @@
     --boundary-rumor-width: 2px;
     --boundary-rumor-dash: 0.1, 7;
     --boundary-rumor-highlight-color: #FFD93D;  /* yellow */
+    /* The "?" drawn in the middle of a rumor zone (sizes are in map units: a hex is 120 wide) */
+    --rumor-mark-color: #FFFFFF;
+    --rumor-mark-outline: #5D5A5F;
+    --rumor-mark-outline-width: 4px;
+    --rumor-mark-size: 48px;
 }
 
 .hexmap-container .lines path[data-type="region"] {
@@ -350,6 +355,23 @@
 .hexmap-container .lines path[data-type="biome"].boundary-highlight {
     /* A biome with its own colour keeps it when highlighted (only the width changes) */
     stroke: var(--boundary-color, var(--boundary-biome-highlight-color, #2B7DE9));
+}
+
+/* The "?" in the middle of a rumor zone */
+.hexmap-container .rumor-mark {
+    fill: var(--rumor-mark-color);
+    stroke: var(--rumor-mark-outline);
+    stroke-width: var(--rumor-mark-outline-width);
+    stroke-linejoin: round;
+    paint-order: stroke; /* outline behind the letter, so it stays readable on any background */
+    font-size: var(--rumor-mark-size);
+    font-weight: bold;
+    pointer-events: none;
+    user-select: none;
+}
+.hexmap-container .rumor-mark.boundary-highlight {
+    fill: var(--boundary-rumor-highlight-color, #FFD93D);
+    transition: fill 0.2s ease-in-out;
 }
 
 /* Rumors are highlighted in their own colour (bigger dots) */

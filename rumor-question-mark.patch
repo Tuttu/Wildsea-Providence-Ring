@@ -1,0 +1,152 @@
+diff --git a/themes/wildsea/assets/css/map.css b/themes/wildsea/assets/css/map.css
+index 8195e69..6a2b9bf 100644
+--- a/themes/wildsea/assets/css/map.css
++++ b/themes/wildsea/assets/css/map.css
+@@ -304,6 +304,11 @@
+     --boundary-rumor-width: 3px;
+     --boundary-rumor-dash: 0.1, 7;
+     --boundary-rumor-highlight-color: #FFD93D;  /* yellow */
++    /* The "?" drawn in the middle of a rumor zone (sizes are in map units: a hex is 120 wide) */
++    --rumor-mark-color: #FFFFFF;
++    --rumor-mark-outline: #5D5A5F;
++    --rumor-mark-outline-width: 4px;
++    --rumor-mark-size: 48px;
+ }
+ 
+ .hexmap-container .lines path[data-type="region"] {
+@@ -352,6 +357,23 @@
+     stroke: var(--boundary-color, var(--boundary-biome-highlight-color, #2B7DE9));
+ }
+ 
++/* The "?" in the middle of a rumor zone */
++.hexmap-container .rumor-mark {
++    fill: var(--rumor-mark-color);
++    stroke: var(--rumor-mark-outline);
++    stroke-width: var(--rumor-mark-outline-width);
++    stroke-linejoin: round;
++    paint-order: stroke; /* outline behind the letter, so it stays readable on any background */
++    font-size: var(--rumor-mark-size);
++    font-weight: bold;
++    pointer-events: none;
++    user-select: none;
++}
++.hexmap-container .rumor-mark.boundary-highlight {
++    fill: var(--boundary-rumor-highlight-color, #FFD93D);
++    transition: fill 0.2s ease-in-out;
++}
++
+ /* Rumors are highlighted in their own colour (bigger dots) */
+ .hexmap-container .lines path[data-type="rumor"].boundary-highlight {
+     stroke: var(--boundary-rumor-highlight-color, #FFD93D);
+diff --git a/themes/wildsea/assets/js/hexmap-loader.js b/themes/wildsea/assets/js/hexmap-loader.js
+index fe52fbb..e17c4dc 100644
+--- a/themes/wildsea/assets/js/hexmap-loader.js
++++ b/themes/wildsea/assets/js/hexmap-loader.js
+@@ -234,17 +234,22 @@ async function initializeHexmap(config) {
+                             return name === layerId || name.indexOf(layerId + '_') === 0;
+                         });
+ 
++                        // The "?" drawn in the middle of a rumor zone is highlighted with it
++                        const getMarks = () => Array.from(hexmap.el.querySelectorAll('.rumor-mark')).filter(mark => mark.getAttribute('data-name') === layerId);
++
+                         item.addEventListener('mouseover', () => {
+                             document.querySelectorAll(".map-label").forEach(x => x.classList.add("image-hidden"));
+                             getPaths().forEach(path => {
+                                 path.parentNode.appendChild(path); // Bring to front
+                                 path.classList.add('boundary-highlight');
+                             });
++                            getMarks().forEach(mark => mark.classList.add('boundary-highlight'));
+                         });
+ 
+                         item.addEventListener('mouseout', () => {
+                             document.querySelectorAll(".map-label").forEach(x => x.classList.remove("image-hidden"));
+                             getPaths().forEach(path => path.classList.remove('boundary-highlight'));
++                            getMarks().forEach(mark => mark.classList.remove('boundary-highlight'));
+                             restoreBoundaryOrder();
+                         });
+                     });
+diff --git a/themes/wildsea/assets/js/oi.hexmap.js b/themes/wildsea/assets/js/oi.hexmap.js
+index 320c248..f27908f 100644
+--- a/themes/wildsea/assets/js/oi.hexmap.js
++++ b/themes/wildsea/assets/js/oi.hexmap.js
+@@ -40,7 +40,7 @@
+ 		var aspectratio = wide/tall;
+ 		var constructed = false;
+ 		// MODIFICATION: Renamed htmlimagelayer to labellayer and added overflowimagelayer
+-		var svg,hexes,lines,overlay,datalayer,grid,imagelayer,labellayer,overflowimagelayer;
++		var svg,hexes,lines,marks,overlay,datalayer,grid,imagelayer,labellayer,overflowimagelayer;
+ 		var hiddenImage = null;
+ 		var range = {};
+ 		var fs = parseFloat(getComputedStyle(el)['font-size'])||16;
+@@ -685,6 +685,35 @@
+ 			return (b.type === "biome") ? 1 : 2;
+ 		}
+ 
++		// Centre (in SVG coordinates) of a boundary zone. An optional "center" in the hexjson
++		// ({"q":12,"r":21} or "12,21") wins; otherwise it is the average of the centres of the
++		// hexes the boundary uses.
++		this.getBoundaryCentre = function(b){
++			var pts = [],seen = {},i,c,hex,p,x = 0,y = 0;
++			c = b.center;
++			if(typeof c === "string"){
++				c = c.split(",");
++				c = {q:parseInt(c[0],10),r:parseInt(c[1],10)};
++			}
++			if(c && isFinite(c.q) && isFinite(c.r)) pts.push({q:c.q,r:c.r});
++			else if(b.edges){
++				for(i = 0; i < b.edges.length; i++){
++					if(!seen[b.edges[i].q+","+b.edges[i].r]){
++						seen[b.edges[i].q+","+b.edges[i].r] = true;
++						pts.push({q:b.edges[i].q,r:b.edges[i].r});
++					}
++				}
++			}
++			if(!pts.length) return null;
++			for(i = 0; i < pts.length; i++){
++				hex = new Hexagon(pts[i].q,pts[i].r,this.mapping.layout,this.mapping.originPoint);
++				p = hex.getXY();
++				x += p.x;
++				y += p.y;
++			}
++			return {x:x/pts.length,y:y/pts.length};
++		};
++
+ 		this.drawBoundaries = function(){
+ 			if(this.mapping.boundaries){
+ 				if(!lines){
+@@ -692,7 +721,13 @@
+ 					lines.classList.add('lines');
+ 				}
+ 				lines.innerHTML = "";
+-				var n,s,d,boundaries,prevedge,edge,join;
++				// Separate group for the "?" of rumor zones, drawn above all the lines
++				if(!marks){
++					marks = svgEl('g');
++					marks.classList.add('rumor-marks');
++				}
++				marks.innerHTML = "";
++				var n,s,d,boundaries,prevedge,edge,join,mark,centre;
+ 				this.lines = {};
+ 				boundaries = this.mapping.boundaries;
+ 				var names = Object.keys(boundaries).sort(function(a,b){ return boundaryRank(boundaries[a]) - boundaryRank(boundaries[b]); });
+@@ -720,9 +755,20 @@
+ 						// Optional custom colour (hex code) for this boundary, used by the CSS as --boundary-color
+ 						if(typeof boundaries[n].color === "string" && /^#[0-9a-f]{3,8}$/i.test(boundaries[n].color)) this.lines[n].style.setProperty('--boundary-color',boundaries[n].color);
+ 						add(this.lines[n],lines);
++						// Rumor zones get a "?" in the middle (styled with the .rumor-mark CSS class)
++						if(boundaries[n].type === "rumor"){
++							centre = this.getBoundaryCentre(boundaries[n]);
++							if(centre){
++								mark = svgEl('text');
++								setAttr(mark,{'class':'rumor-mark','data-name':n,'x':roundTo(centre.x,2),'y':roundTo(centre.y,2),'text-anchor':'middle','dominant-baseline':'central'});
++								mark.textContent = "?";
++								add(mark,marks);
++							}
++						}
+ 					}
+ 				}
+ 				add(lines,svg);
++				add(marks,svg);
+ 				this.updateBoundaries();
+ 			}
+ 			return this;

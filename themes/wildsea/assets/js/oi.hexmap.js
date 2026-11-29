@@ -40,7 +40,7 @@
 		var aspectratio = wide/tall;
 		var constructed = false;
 		// MODIFICATION: Renamed htmlimagelayer to labellayer and added overflowimagelayer
-		var svg,hexes,lines,overlay,datalayer,grid,imagelayer,labellayer,overflowimagelayer;
+		var svg,hexes,lines,marks,overlay,datalayer,grid,imagelayer,labellayer,overflowimagelayer;
 		var hiddenImage = null;
 		var range = {};
 		var fs = parseFloat(getComputedStyle(el)['font-size'])||16;
@@ -685,6 +685,35 @@
 			return (b.type === "biome") ? 1 : 2;
 		}
 
+		// Centre (in SVG coordinates) of a boundary zone. An optional "center" in the hexjson
+		// ({"q":12,"r":21} or "12,21") wins; otherwise it is the average of the centres of the
+		// hexes the boundary uses.
+		this.getBoundaryCentre = function(b){
+			var pts = [],seen = {},i,c,hex,p,x = 0,y = 0;
+			c = b.center;
+			if(typeof c === "string"){
+				c = c.split(",");
+				c = {q:parseInt(c[0],10),r:parseInt(c[1],10)};
+			}
+			if(c && isFinite(c.q) && isFinite(c.r)) pts.push({q:c.q,r:c.r});
+			else if(b.edges){
+				for(i = 0; i < b.edges.length; i++){
+					if(!seen[b.edges[i].q+","+b.edges[i].r]){
+						seen[b.edges[i].q+","+b.edges[i].r] = true;
+						pts.push({q:b.edges[i].q,r:b.edges[i].r});
+					}
+				}
+			}
+			if(!pts.length) return null;
+			for(i = 0; i < pts.length; i++){
+				hex = new Hexagon(pts[i].q,pts[i].r,this.mapping.layout,this.mapping.originPoint);
+				p = hex.getXY();
+				x += p.x;
+				y += p.y;
+			}
+			return {x:x/pts.length,y:y/pts.length};
+		};
+
 		this.drawBoundaries = function(){
 			if(this.mapping.boundaries){
 				if(!lines){
@@ -692,7 +721,13 @@
 					lines.classList.add('lines');
 				}
 				lines.innerHTML = "";
-				var n,s,d,boundaries,prevedge,edge,join;
+				// Separate group for the "?" of rumor zones, drawn above all the lines
+				if(!marks){
+					marks = svgEl('g');
+					marks.classList.add('rumor-marks');
+				}
+				marks.innerHTML = "";
+				var n,s,d,boundaries,prevedge,edge,join,mark,centre;
 				this.lines = {};
 				boundaries = this.mapping.boundaries;
 				var names = Object.keys(boundaries).sort(function(a,b){ return boundaryRank(boundaries[a]) - boundaryRank(boundaries[b]); });
@@ -720,9 +755,20 @@
 						// Optional custom colour (hex code) for this boundary, used by the CSS as --boundary-color
 						if(typeof boundaries[n].color === "string" && /^#[0-9a-f]{3,8}$/i.test(boundaries[n].color)) this.lines[n].style.setProperty('--boundary-color',boundaries[n].color);
 						add(this.lines[n],lines);
+						// Rumor zones get a "?" in the middle (styled with the .rumor-mark CSS class)
+						if(boundaries[n].type === "rumor"){
+							centre = this.getBoundaryCentre(boundaries[n]);
+							if(centre){
+								mark = svgEl('text');
+								setAttr(mark,{'class':'rumor-mark','data-name':n,'x':roundTo(centre.x,2),'y':roundTo(centre.y,2),'text-anchor':'middle','dominant-baseline':'central'});
+								mark.textContent = "?";
+								add(mark,marks);
+							}
+						}
 					}
 				}
 				add(lines,svg);
+				add(marks,svg);
 				this.updateBoundaries();
 			}
 			return this;

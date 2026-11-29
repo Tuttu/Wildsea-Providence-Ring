@@ -234,17 +234,22 @@ async function initializeHexmap(config) {
                             return name === layerId || name.indexOf(layerId + '_') === 0;
                         });
 
+                        // The "?" drawn in the middle of a rumor zone is highlighted with it
+                        const getMarks = () => Array.from(hexmap.el.querySelectorAll('.rumor-mark')).filter(mark => mark.getAttribute('data-name') === layerId);
+
                         item.addEventListener('mouseover', () => {
                             document.querySelectorAll(".map-label").forEach(x => x.classList.add("image-hidden"));
                             getPaths().forEach(path => {
                                 path.parentNode.appendChild(path); // Bring to front
                                 path.classList.add('boundary-highlight');
                             });
+                            getMarks().forEach(mark => mark.classList.add('boundary-highlight'));
                         });
 
                         item.addEventListener('mouseout', () => {
                             document.querySelectorAll(".map-label").forEach(x => x.classList.remove("image-hidden"));
                             getPaths().forEach(path => path.classList.remove('boundary-highlight'));
+                            getMarks().forEach(mark => mark.classList.remove('boundary-highlight'));
                             restoreBoundaryOrder();
                         });
                     });
