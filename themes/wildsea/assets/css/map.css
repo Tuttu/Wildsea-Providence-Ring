@@ -366,7 +366,8 @@
     paint-order: stroke; /* outline behind the letter, so it stays readable on any background */
     font-size: var(--rumor-mark-size);
     font-weight: bold;
-    pointer-events: none;
+    pointer-events: auto; /* needed for the hover bubble with the rumor's name */
+    cursor: help;
     user-select: none;
 }
 .hexmap-container .rumor-mark.boundary-highlight {

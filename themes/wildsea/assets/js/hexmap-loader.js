@@ -96,6 +96,50 @@ async function initializeHexmap(config) {
                 tip.style.display = 'none';
             });
 
+            // Boundaries are layered: regions first, then biomes, then rumors on top.
+            // Highlighting moves a path to the front, so put the layers back in order afterwards.
+            const layerRank = { region: 0, biome: 1 };   // any other type (e.g. rumor) is drawn last
+            // Remember the order in which the paths were drawn so it can be restored exactly
+            const drawOrder = new Map(Array.from(hexmap.el.querySelectorAll('.lines path')).map((path, i) => [path, i]));
+            const restoreBoundaryOrder = () => {
+                Array.from(hexmap.el.querySelectorAll('.lines path'))
+                    .map(path => ({ path, i: drawOrder.get(path) ?? 0, rank: layerRank[path.getAttribute('data-type')] ?? 2 }))
+                    .sort((a, b) => (a.rank - b.rank) || (a.i - b.i))
+                    .forEach(o => o.path.parentNode.appendChild(o.path));
+            };
+
+            // --- Tooltip for the "?" of rumor zones: same bubble, showing the rumor's name ---
+            // The rumor's dotted line and its "?" are highlighted while the mouse is over the "?".
+            // Delegated on the map container so it keeps working when the boundaries are redrawn.
+            const setRumorHighlight = (mark, on) => {
+                const name = mark.getAttribute('data-name');
+                Array.from(mapContainer.querySelectorAll('.lines path[data-type="rumor"]'))
+                    .filter(path => path.getAttribute('data-name') === name)
+                    .forEach(path => {
+                        if (on) path.parentNode.appendChild(path); // Bring to front
+                        path.classList.toggle('boundary-highlight', on);
+                    });
+                mark.classList.toggle('boundary-highlight', on);
+                if (!on) restoreBoundaryOrder();
+            };
+            mapContainer.addEventListener('mouseover', function(e){
+                const mark = e.target.closest ? e.target.closest('.rumor-mark') : null;
+                if (!mark) return;
+                tip.textContent = mark.getAttribute('data-name');
+                tip.style.display = 'block';
+                const bb = mark.getBoundingClientRect();
+                const bbo = mapContainer.getBoundingClientRect();
+                tip.style.left = Math.round(bb.left + bb.width/2 - bbo.left + mapContainer.scrollLeft)+'px';
+                tip.style.top = Math.round(bb.bottom - bbo.top)+'px'; // just under the "?"
+                setRumorHighlight(mark, true);
+            });
+            mapContainer.addEventListener('mouseout', function(e){
+                const mark = e.target.closest ? e.target.closest('.rumor-mark') : null;
+                if (!mark) return;
+                tip.style.display = 'none';
+                setRumorHighlight(mark, false);
+            });
+
             // --- Legend Logic (Scoped) ---
             // Only run if the legend exists for this map
             if (config.showLegend && config.legendElement) {
@@ -172,18 +216,6 @@ async function initializeHexmap(config) {
                         item.addEventListener('mouseout', () => hexmap.regionBlur(hexId));
                     }
                 });
-
-                // Boundaries are layered: regions first, then biomes, then rumors on top.
-                // Highlighting moves a path to the front, so put the layers back in order afterwards.
-                const layerRank = { region: 0, biome: 1 };   // any other type (e.g. rumor) is drawn last
-                // Remember the order in which the paths were drawn so it can be restored exactly
-                const drawOrder = new Map(Array.from(hexmap.el.querySelectorAll('.lines path')).map((path, i) => [path, i]));
-                const restoreBoundaryOrder = () => {
-                    Array.from(hexmap.el.querySelectorAll('.lines path'))
-                        .map(path => ({ path, i: drawOrder.get(path) ?? 0, rank: layerRank[path.getAttribute('data-type')] ?? 2 }))
-                        .sort((a, b) => (a.rank - b.rank) || (a.i - b.i))
-                        .forEach(o => o.path.parentNode.appendChild(o.path));
-                };
 
                 // --- Legend Hover (Region) ---
                 // Find all collapsible headers that have a region ID
