@@ -34,5 +34,11 @@
 		"hex": "RedfeatherStrigiaAttack",
 		"width": 30,
 		"height": 24
+	},
+	{
+		"src": "pictures/CalmSea.svg",
+		"hex": "CalmSeaHealthyThicket",
+		"width": 30,
+		"height": 24
 	}
 ]
