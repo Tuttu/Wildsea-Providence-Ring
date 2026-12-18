@@ -26,7 +26,15 @@
 			"c": true,
 			"e": false
 		},
-		"CalmSeaHealthyThicket": {
+		"CalmSeaHealthyThicket1": {
+			"n": "Calm Sea",
+			"q": 10,
+			"r": 16,
+			"region": "Healthy Thicket",
+			"c": true,
+			"e": true
+		},
+		"CalmSeaHealthyThicket2": {
 			"n": "Calm Sea",
 			"q": 10,
 			"r": 17,

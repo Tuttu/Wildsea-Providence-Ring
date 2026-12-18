@@ -37,7 +37,7 @@
 	},
 	{
 		"src": "pictures/CalmSea.svg",
-		"hex": "CalmSeaHealthyThicket",
+		"hex": "CalmSeaHealthyThicket1,CalmSeaHealthyThicket2",
 		"width": 30,
 		"height": 24
 	}
